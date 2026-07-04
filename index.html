@@ -1,0 +1,1448 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FFmpeg WebAssembly Studio | Client-side Video Processing</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        :root {
+            --bg-dark: #080B10;
+            --bg-card: rgba(17, 22, 32, 0.7);
+            --bg-card-hover: rgba(22, 29, 43, 0.8);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-color-glow: rgba(99, 102, 241, 0.25);
+
+            --accent-primary: #6366f1;
+            /* Neon Indigo */
+            --accent-primary-glow: rgba(99, 102, 241, 0.4);
+            --accent-secondary: #ec4899;
+            /* Neon Pink */
+            --accent-secondary-glow: rgba(236, 72, 153, 0.4);
+
+            --text-main: #f3f4f6;
+            --text-sub: #9ca3af;
+            --text-muted: #6b7280;
+
+            --color-success: #10b981;
+            --color-warning: #f59e0b;
+            --color-error: #ef4444;
+
+            --glow-success: rgba(16, 185, 129, 0.4);
+            --glow-warning: rgba(245, 158, 11, 0.4);
+            --glow-error: rgba(239, 68, 68, 0.4);
+
+            --font-outfit: 'Outfit', sans-serif;
+            --font-mono: 'Fira Code', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            background-image:
+                radial-gradient(at 10% 20%, rgba(99, 102, 241, 0.1) 0px, transparent 50%),
+                radial-gradient(at 90% 80%, rgba(236, 72, 153, 0.08) 0px, transparent 50%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            font-family: var(--font-outfit);
+            min-height: 100vh;
+            overflow-x: hidden;
+            line-height: 1.5;
+        }
+
+        /* Scrollbar Styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--accent-primary);
+        }
+
+        header {
+            padding: 2rem 4rem;
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(8, 11, 16, 0.5);
+            backdrop-filter: blur(12px);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .brand-section {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-container {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            box-shadow: 0 0 20px var(--accent-primary-glow);
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            background: linear-gradient(to right, #ffffff, #d1d5db);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+
+        .subtitle-badge {
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            background: rgba(99, 102, 241, 0.15);
+            border: 1px solid var(--accent-primary-glow);
+            color: #818cf8;
+            border-radius: 99px;
+            font-weight: 500;
+            display: inline-block;
+            margin-top: 2px;
+        }
+
+        .loading-status-pill {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-color);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.875rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--color-error);
+            box-shadow: 0 0 10px var(--glow-error);
+            transition: all 0.3s ease;
+        }
+
+        .status-dot.loading {
+            background-color: var(--color-warning);
+            box-shadow: 0 0 10px var(--glow-warning);
+            animation: pulse 1.5s infinite alternate;
+        }
+
+        .status-dot.ready {
+            background-color: var(--color-success);
+            box-shadow: 0 0 10px var(--glow-success);
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 0.4;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+
+        main {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2.5rem 2rem;
+            display: grid;
+            grid-template-columns: 1fr 1.2fr;
+            gap: 2rem;
+        }
+
+        @media (max-width: 1024px) {
+            main {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .glass-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 2rem;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            transition: border 0.3s ease, box-shadow 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .glass-card:hover {
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        .glass-card.glow-indigo:hover {
+            border-color: var(--border-color-glow);
+            box-shadow: 0 8px 32px 0 rgba(99, 102, 241, 0.05);
+        }
+
+        .card-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #ffffff;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 0.75rem;
+        }
+
+        .card-title i {
+            color: var(--accent-primary);
+        }
+
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.875rem;
+            color: var(--text-sub);
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+        }
+
+        /* Sleek Selector Cards */
+        .selector-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 1.5rem;
+        }
+
+        .selector-option {
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 12px;
+            background: rgba(255, 255, 255, 0.02);
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            transition: all 0.25s ease;
+        }
+
+        .selector-option:hover {
+            background: rgba(255, 255, 255, 0.04);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .selector-option.active {
+            border-color: var(--accent-primary);
+            background: rgba(99, 102, 241, 0.06);
+            box-shadow: 0 0 15px rgba(99, 102, 241, 0.08);
+        }
+
+        .option-title {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .option-desc {
+            font-size: 0.75rem;
+            color: var(--text-sub);
+            line-height: 1.3;
+        }
+
+        /* Primary and Accent Buttons */
+        .btn {
+            width: 100%;
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-family: var(--font-outfit);
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: none;
+            outline: none;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-primary) 0%, #4f46e5 100%);
+            color: white;
+            box-shadow: 0 4px 15px var(--accent-primary-glow);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+        }
+
+        .btn-primary:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-accent {
+            background: linear-gradient(135deg, var(--accent-secondary) 0%, #db2777 100%);
+            color: white;
+            box-shadow: 0 4px 15px var(--accent-secondary-glow);
+        }
+
+        .btn-accent:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(236, 72, 153, 0.5);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            box-shadow: none !important;
+            transform: none !important;
+        }
+
+        /* Drag and Drop Zone */
+        .drop-zone {
+            border: 2px dashed rgba(255, 255, 255, 0.15);
+            border-radius: 16px;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.01);
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .drop-zone.dragover {
+            border-color: var(--accent-primary);
+            background: rgba(99, 102, 241, 0.04);
+        }
+
+        .drop-zone i {
+            font-size: 32px;
+            color: var(--accent-primary);
+        }
+
+        .drop-zone p {
+            font-size: 0.95rem;
+            color: var(--text-sub);
+        }
+
+        .drop-zone span {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        /* Uploaded File Info Card */
+        .file-info-pill {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 12px;
+            margin-top: 1rem;
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .file-info-details {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .file-info-icon {
+            color: var(--accent-secondary);
+        }
+
+        .file-info-meta {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .file-info-name {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: #ffffff;
+            max-width: 200px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .file-info-size {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .clear-file-btn {
+            cursor: pointer;
+            color: var(--text-muted);
+            transition: color 0.2s;
+        }
+
+        .clear-file-btn:hover {
+            color: var(--color-error);
+        }
+
+        /* Quick conversion settings block */
+        .conversion-presets {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-top: 1rem;
+        }
+
+        .preset-chip {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-color);
+            padding: 8px 4px;
+            border-radius: 8px;
+            font-weight: 500;
+            font-size: 0.8rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.25s;
+        }
+
+        .preset-chip:hover {
+            background: rgba(255, 255, 255, 0.07);
+        }
+
+        .preset-chip.active {
+            background: linear-gradient(135deg, rgba(236, 72, 153, 0.15), rgba(99, 102, 241, 0.15));
+            border-color: var(--accent-primary);
+            color: #ffffff;
+        }
+
+        /* CMD CLI custom console text box */
+        .cmd-box {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 12px;
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            color: #38bdf8;
+            width: 100%;
+            outline: none;
+            resize: vertical;
+            margin-top: 0.5rem;
+        }
+
+        /* Right pane visual terminals & comparisons */
+        .right-pane {
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        /* Modern Terminal Log */
+        .terminal-container {
+            background: #05070a;
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 250px;
+            max-height: 400px;
+        }
+
+        .terminal-header {
+            background: rgba(255, 255, 255, 0.03);
+            padding: 10px 16px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .terminal-dots {
+            display: flex;
+            gap: 6px;
+        }
+
+        .terminal-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .dot-red {
+            background-color: var(--color-error);
+        }
+
+        .dot-yellow {
+            background-color: var(--color-warning);
+        }
+
+        .dot-green {
+            background-color: var(--color-success);
+        }
+
+        .terminal-title {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .terminal-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .terminal-action-btn {
+            background: none;
+            border: none;
+            color: var(--text-sub);
+            cursor: pointer;
+            opacity: 0.7;
+            transition: opacity 0.2s;
+        }
+
+        .terminal-action-btn:hover {
+            opacity: 1;
+        }
+
+        .terminal-body {
+            padding: 1rem;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: #e5e7eb;
+            overflow-y: auto;
+            flex-grow: 1;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .terminal-line {
+            margin-bottom: 4px;
+        }
+
+        .terminal-line.info {
+            color: #60a5fa;
+        }
+
+        .terminal-line.error {
+            color: var(--color-error);
+        }
+
+        .terminal-line.success {
+            color: var(--color-success);
+        }
+
+        /* Media Panels & Comparison */
+        .compare-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+        }
+
+        @media (max-width: 640px) {
+            .compare-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .preview-box {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .preview-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-sub);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .video-viewport {
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            aspect-ratio: 16/9;
+            border: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .video-viewport video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .empty-viewport-text {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Stats Panel styling */
+        .stats-tray {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-top: 1rem;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 10px;
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 2px;
+        }
+
+        .stat-value {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        /* Progress bar */
+        .progress-bar-wrapper {
+            margin-top: 1rem;
+            display: none;
+        }
+
+        .progress-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.75rem;
+            color: var(--text-sub);
+            margin-bottom: 4px;
+        }
+
+        .progress-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 99px;
+            height: 6px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(to right, var(--accent-primary), var(--accent-secondary));
+            width: 0%;
+            transition: width 0.1s ease;
+            box-shadow: 0 0 10px var(--accent-primary-glow);
+        }
+
+        /* Alert and notices */
+        .isolation-notice {
+            margin-top: 1.5rem;
+            padding: 12px;
+            border-radius: 12px;
+            background: rgba(245, 158, 11, 0.08);
+            border: 1px dashed rgba(245, 158, 11, 0.3);
+            font-size: 0.8rem;
+            color: #fbd38d;
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+        }
+
+        .isolation-notice i {
+            margin-top: 2px;
+            flex-shrink: 0;
+        }
+
+        .coop-badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.65rem;
+            font-weight: 700;
+            font-family: var(--font-mono);
+            margin-left: 5px;
+        }
+
+        .coop-active {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        .coop-inactive {
+            background: rgba(239, 68, 68, 0.15);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="brand-section">
+            <div class="logo-container">
+                <i data-lucide="video" width="24" height="24"></i>
+            </div>
+            <div>
+                <h1>FFmpeg WebAssembly Studio</h1>
+                <div class="subtitle-badge">100% Client-Side browser processing</div>
+            </div>
+        </div>
+        <div class="loading-status-pill">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="statusText">FFmpeg Unloaded</span>
+            <span id="coopBadge" class="coop-badge coop-inactive">COOP Required</span>
+        </div>
+    </header>
+
+    <main>
+        <!-- Left Configuration Pane -->
+        <div class="glass-card glow-indigo">
+            <div class="card-title">
+                <i data-lucide="cpu"></i>
+                <h2>Engine Initialization</h2>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Core Runtime Engine Mode</label>
+                <div class="selector-grid">
+                    <div class="selector-option active" id="modeSingle" onclick="setMode('single')">
+                        <div class="option-title">
+                            <i data-lucide="user"></i>
+                            Single-Thread
+                        </div>
+                        <div class="option-desc">Highly compatible. Works everywhere without custom headers.</div>
+                    </div>
+                    <div class="selector-option" id="modeMulti" onclick="setMode('multi')">
+                        <div class="option-title">
+                            <i data-lucide="users"></i>
+                            Multi-Thread
+                        </div>
+                        <div class="option-desc">Accelerated conversion. Requires COOP/COEP server headers.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">WASM Core Files Source</label>
+                <div class="selector-grid">
+                    <div class="selector-option active" id="sourceCDN" onclick="setSource('cdn')">
+                        <div class="option-title">
+                            <i data-lucide="globe"></i>
+                            CDN jsDelivr
+                        </div>
+                        <div class="option-desc">Loads the latest stable build from the jsDelivr network.</div>
+                    </div>
+                    <div class="selector-option" id="sourceLocal" onclick="setSource('local')">
+                        <div class="option-title">
+                            <i data-lucide="hard-drive"></i>
+                            Local Workspace
+                        </div>
+                        <div class="option-desc">Loads local WASM core binaries inside this project.</div>
+                    </div>
+                </div>
+            </div>
+
+            <button class="btn btn-primary" id="btnLoad">
+                <i data-lucide="radio"></i>
+                <span id="btnLoadText">Load FFmpeg Engine</span>
+            </button>
+
+            <div class="isolation-notice" id="crossOriginStatusNotice">
+                <i data-lucide="info" width="16" height="16"></i>
+                <div>
+                    This browser window is currently <strong id="isolationText">NOT cross-origin isolated</strong>.
+                    Multi-threaded mode requires isolation headers. Standard Single-threaded mode will work perfectly.
+                </div>
+            </div>
+
+            <!-- File upload section -->
+            <div class="card-title" style="margin-top: 2rem;">
+                <i data-lucide="hard-drive-upload"></i>
+                <h2>Media Upload & Input</h2>
+            </div>
+
+            <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+                <i data-lucide="file-video" width="32" height="32"></i>
+                <p>Drag and drop video here or click to browse</p>
+                <span>Supports WebM, MP4, OGG, WebP, GIFs</span>
+                <input type="file" id="fileInput" class="file-input" accept="video/*,image/gif">
+            </div>
+
+            <div class="file-info-pill" id="fileInfo">
+                <div class="file-info-details">
+                    <i data-lucide="video" class="file-info-icon" width="20" height="20"></i>
+                    <div class="file-info-meta">
+                        <span class="file-info-name" id="fileName">input_video.webm</span>
+                        <span class="file-info-size" id="fileSize">0.0 MB</span>
+                    </div>
+                </div>
+                <i data-lucide="x" class="clear-file-btn" id="clearFileBtn" width="18" height="18"></i>
+            </div>
+
+            <!-- Processing Settings -->
+            <div class="card-title" style="margin-top: 2rem;">
+                <i data-lucide="sliders"></i>
+                <h2>Conversion Settings</h2>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Fast Presets</label>
+                <div class="conversion-presets">
+                    <div class="preset-chip active" onclick="setPreset('mp4')" id="presetMp4">MP4 Video</div>
+                    <div class="preset-chip" onclick="setPreset('gif')" id="presetGif">Convert GIF</div>
+                    <div class="preset-chip" onclick="setPreset('audio')" id="presetAudio">Extract Audio</div>
+                    <div class="preset-chip" onclick="setPreset('compress')" id="presetCompress">Compress</div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Active FFmpeg Command Line CLI</label>
+                <textarea class="cmd-box" id="cmdInput"
+                    rows="2">ffmpeg -i input.webm -c:v libx264 -preset ultrafast output.mp4</textarea>
+            </div>
+
+            <button class="btn btn-accent" id="btnRun" disabled>
+                <i data-lucide="play-circle"></i>
+                Start Conversion Processing
+            </button>
+
+            <div class="progress-bar-wrapper" id="progressWrapper">
+                <div class="progress-labels">
+                    <span id="progressPercent">0%</span>
+                    <span id="progressTime">Processing...</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Logs and Output Pane -->
+        <div class="right-pane">
+            <!-- Media Viewport Frame -->
+            <div class="glass-card">
+                <div class="card-title">
+                    <i data-lucide="eye"></i>
+                    <h2>Visual Comparer Viewport</h2>
+                </div>
+
+                <div class="compare-container">
+                    <!-- Input Preview -->
+                    <div class="preview-box">
+                        <span class="preview-title">
+                            <i data-lucide="film" width="16" height="16"></i>
+                            Original Source In
+                        </span>
+                        <div class="video-viewport">
+                            <div class="empty-viewport-text" id="emptyOriginal">
+                                <i data-lucide="file-video" width="24" height="24"></i>
+                                No source loaded
+                            </div>
+                            <video id="videoOriginal" controls style="display: none;"></video>
+                        </div>
+                    </div>
+                    <!-- Processed Output Preview -->
+                    <div class="preview-box">
+                        <span class="preview-title">
+                            <i data-lucide="arrow-right-left" width="16" height="16"
+                                style="color: var(--accent-secondary);"></i>
+                            Processed Result Out
+                        </span>
+                        <div class="video-viewport" style="border-color: rgba(236, 72, 153, 0.2);">
+                            <div class="empty-viewport-text" id="emptyProcessed">
+                                <i data-lucide="activity" width="24" height="24"></i>
+                                Waiting for execution...
+                            </div>
+                            <video id="videoProcessed" controls style="display: none;"></video>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Download Action -->
+                <div style="margin-top: 1.5rem;" id="downloadArea" style="display: none;">
+                    <button class="btn btn-primary" id="btnDownload" disabled
+                        style="background: linear-gradient(135deg, var(--accent-secondary) 0%, #be185d 100%);">
+                        <i data-lucide="download"></i>
+                        Download Rendered File
+                    </button>
+                </div>
+
+                <!-- Benchmarks Grid -->
+                <div class="stats-tray">
+                    <div class="stat-card">
+                        <div class="stat-label">Elapsed Time</div>
+                        <div class="stat-value" id="benchTime">0.0s</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">File Sizes</div>
+                        <div class="stat-value" id="benchSize">0 / 0 MB</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Compression</div>
+                        <div class="stat-value" id="benchRate">0.0%</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Realtime Output Console Log -->
+            <div class="terminal-container">
+                <div class="terminal-header">
+                    <div class="terminal-dots">
+                        <div class="terminal-dot dot-red"></div>
+                        <div class="terminal-dot dot-yellow"></div>
+                        <div class="terminal-dot dot-green"></div>
+                    </div>
+                    <div class="terminal-title">Active stdout/stderr session</div>
+                    <div class="terminal-actions">
+                        <button class="terminal-action-btn" title="Clear terminal logs" onclick="clearLogs()">
+                            <i data-lucide="trash-2" width="14" height="14"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="terminal-body" id="terminalLogs">
+                    Welcome to FFmpeg.wasm browser client console logging.
+                    Engine runtime is currently dormant. Click 'Load FFmpeg Engine' to start.
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script type="module">
+        // Load ESM modules directly
+        import { FFmpeg } from "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js";
+        import { fetchFile, toBlobURL } from "https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js";
+
+        // Setup basic flags and settings
+        let ffmpeg = null;
+        let selectedMode = 'single'; // 'single' | 'multi'
+        let selectedSource = 'cdn';  // 'cdn' | 'local'
+        let selectedPreset = 'mp4';  // 'mp4' | 'gif' | 'audio' | 'compress'
+        let inputFileName = "input.webm";
+        let inputBlob = null;
+        let isFfLoaded = false;
+        let transcodeStartTime = 0;
+
+        // Check Cross-Origin Isolation status
+        const isIsolated = window.crossOriginIsolated;
+        const coopBadge = document.getElementById("coopBadge");
+        const isolationText = document.getElementById("isolationText");
+        const crossOriginStatusNotice = document.getElementById("crossOriginStatusNotice");
+
+        if (isIsolated) {
+            coopBadge.textContent = "COOP ENA";
+            coopBadge.className = "coop-badge coop-active";
+            isolationText.textContent = "cross-origin ISOLATED";
+            crossOriginStatusNotice.style.background = "rgba(16, 185, 129, 0.08)";
+            crossOriginStatusNotice.style.borderColor = "rgba(16, 185, 129, 0.3)";
+            crossOriginStatusNotice.style.color = "#a7f3d0";
+        }
+
+        // Toggle options functions
+        window.setMode = (mode) => {
+            if (isFfLoaded) {
+                logToTerminal("Cannot switch core mode while FFmpeg is active. Please refresh.", "error");
+                return;
+            }
+            selectedMode = mode;
+            document.getElementById("modeSingle").classList.toggle("active", mode === 'single');
+            document.getElementById("modeMulti").classList.toggle("active", mode === 'multi');
+
+            if (mode === 'multi' && !isIsolated) {
+                logToTerminal("Warning: Multi-threaded requires COOP/COEP headers to work correctly. It might fail to load in this environment.", "error");
+            }
+        };
+
+        window.setSource = (source) => {
+            if (isFfLoaded) {
+                logToTerminal("Cannot switch file source while FFmpeg is active.", "error");
+                return;
+            }
+            selectedSource = source;
+            document.getElementById("sourceCDN").classList.toggle("active", source === 'cdn');
+            document.getElementById("sourceLocal").classList.toggle("active", source === 'local');
+        };
+
+        // Fast settings presets
+        window.setPreset = (preset) => {
+            selectedPreset = preset;
+            const chips = ['mp4', 'gif', 'audio', 'compress'];
+            chips.forEach(c => {
+                document.getElementById(`preset${c.charAt(0).toUpperCase() + c.slice(1)}`).classList.toggle("active", c === preset);
+            });
+
+            const cmdTextarea = document.getElementById("cmdInput");
+            const name = inputFileName || 'input.webm';
+
+            if (preset === 'mp4') {
+                cmdTextarea.value = `ffmpeg -i ${name} -c:v libx264 -preset ultrafast output.mp4`;
+            } else if (preset === 'gif') {
+                cmdTextarea.value = `ffmpeg -i ${name} -vf scale=480:-1 -r 10 output.gif`;
+            } else if (preset === 'audio') {
+                cmdTextarea.value = `ffmpeg -i ${name} -vn -ab 192k -ar 44100 output.mp3`;
+            } else if (preset === 'compress') {
+                cmdTextarea.value = `ffmpeg -i ${name} -vcodec libx264 -crf 28 -preset ultrafast output.mp4`;
+            }
+        };
+
+        // Logging function
+        function logToTerminal(message, type = 'normal') {
+            const logsEl = document.getElementById("terminalLogs");
+            const dateString = new Date().toLocaleTimeString();
+            let formatClass = 'terminal-line';
+            if (type === 'error') formatClass += ' error';
+            if (type === 'success') formatClass += ' success';
+            if (type === 'info') formatClass += ' info';
+
+            logsEl.innerHTML += `<div class="${formatClass}">[${dateString}] ${message}</div>`;
+            logsEl.scrollTop = logsEl.scrollHeight;
+        }
+
+        window.clearLogs = () => {
+            document.getElementById("terminalLogs").innerHTML = '<div class="terminal-line success">Terminal logs cleared.</div>';
+        };
+
+        // Custom toBlobURL with progress tracking & CDN fallback
+        async function toBlobURLWithProgress(url, mimeType, fileLabel) {
+            logToTerminal(`Initializing fetch for ${fileLabel}...`, "info");
+
+            let response;
+            try {
+                response = await fetch(url);
+            } catch (fetchErr) {
+                // If loading from jsdelivr fails, try unpkg
+                if (url.includes('jsdelivr.net')) {
+                    const fallbackUrl = url.replace('cdn.jsdelivr.net/npm', 'unpkg.com');
+                    logToTerminal(`jsDelivr failed for ${fileLabel}. Retrying with unpkg: ${fallbackUrl}`, "warning");
+                    response = await fetch(fallbackUrl);
+                } else {
+                    throw fetchErr;
+                }
+            }
+
+            if (!response.ok) {
+                // Try unpkg as last resort if not tried already
+                if (url.includes('jsdelivr.net') && !response.url.includes('unpkg.com')) {
+                    const fallbackUrl = url.replace('cdn.jsdelivr.net/npm', 'unpkg.com');
+                    logToTerminal(`Unsuccessful jsDelivr response. Trying unpkg fallback: ${fallbackUrl}`, "warning");
+                    response = await fetch(fallbackUrl);
+                    if (!response.ok) {
+                        throw new Error(`Failed to load ${fileLabel}: ${response.statusText}`);
+                    }
+                } else {
+                    throw new Error(`Failed to load ${fileLabel}: ${response.statusText}`);
+                }
+            }
+
+            const contentLength = response.headers.get('content-length');
+            const totalBytes = contentLength ? parseInt(contentLength, 10) : 0;
+
+            if (totalBytes === 0) {
+                logToTerminal(`Content-Length missing for ${fileLabel}. Resolving asset...`, "warning");
+                const blob = await response.blob();
+                return URL.createObjectURL(blob);
+            }
+
+            const reader = response.body.getReader();
+            let loadedBytes = 0;
+            const chunks = [];
+            let lastUpdate = 0;
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                chunks.push(value);
+                loadedBytes += value.length;
+
+                const now = Date.now();
+                if (now - lastUpdate > 300 || loadedBytes === totalBytes) {
+                    lastUpdate = now;
+                    const percent = ((loadedBytes / totalBytes) * 100).toFixed(0);
+                    const loadedMB = (loadedBytes / (1024 * 1024)).toFixed(1);
+                    const totalMB = (totalBytes / (1024 * 1024)).toFixed(1);
+
+                    document.getElementById("btnLoadText").innerText = `Downloading ${fileLabel}: ${percent}%`;
+                    logToTerminal(`Downloading ${fileLabel}: ${percent}% (${loadedMB}MB / ${totalMB}MB)`);
+                }
+            }
+
+            logToTerminal(`Completed downloading indeed: ${fileLabel}!`, "success");
+            const blob = new Blob(chunks, { type: mimeType });
+            return URL.createObjectURL(blob);
+        }
+
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // Hook buttons actions
+        const btnLoad = document.getElementById("btnLoad");
+        const statusDot = document.getElementById("statusDot");
+        const statusText = document.getElementById("statusText");
+
+        btnLoad.onclick = async () => {
+            if (isFfLoaded) {
+                logToTerminal("FFmpeg is already loaded and active.", "info");
+                return;
+            }
+
+            btnLoad.disabled = true;
+            document.getElementById("btnLoadText").innerText = "Loading WASM core...";
+            statusDot.className = "status-dot loading";
+            statusText.innerText = "Loading FFmpeg Engine...";
+            logToTerminal(`Initializing FFmpeg ${selectedMode === 'multi' ? 'Multi-threaded' : 'Single-threaded'} engine...`, "info");
+
+            try {
+                ffmpeg = new FFmpeg();
+
+                ffmpeg.on("log", ({ message }) => {
+                    logToTerminal(message);
+                });
+
+                ffmpeg.on("progress", ({ progress, time }) => {
+                    const percent = Math.min(100, Math.floor(progress * 100));
+                    document.getElementById("progressFill").style.width = `${percent}%`;
+                    document.getElementById("progressPercent").innerText = `${percent}%`;
+
+                    if (time !== undefined && time > 0) {
+                        const timePassed = ((Date.now() - transcodeStartTime) / 1000).toFixed(1);
+                        document.getElementById("progressTime").innerText = `Frame time: ${(time / 1000000).toFixed(1)}s (Elapsed: ${timePassed}s)`;
+                    } else {
+                        document.getElementById("progressTime").innerText = `Encoding elements...`;
+                    }
+                });
+
+                let coreURL = '';
+                let wasmURL = '';
+                let workerURL = undefined;
+
+                if (selectedSource === 'cdn') {
+                    if (selectedMode === 'single') {
+                        const baseURL = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
+                        coreURL = await toBlobURLWithProgress(`${baseURL}/ffmpeg-core.js`, "text/javascript", "ffmpeg-core.js");
+                        wasmURL = await toBlobURLWithProgress(`${baseURL}/ffmpeg-core.wasm`, "application/wasm", "ffmpeg-core.wasm");
+                    } else {
+                        const baseURL = "https://cdn.jsdelivr.net/npm/@ffmpeg/core-mt@0.12.10/dist/esm";
+                        coreURL = await toBlobURLWithProgress(`${baseURL}/ffmpeg-core.js`, "text/javascript", "ffmpeg-core.js");
+                        wasmURL = await toBlobURLWithProgress(`${baseURL}/ffmpeg-core.wasm`, "application/wasm", "ffmpeg-core.wasm");
+                        workerURL = await toBlobURLWithProgress(`${baseURL}/ffmpeg-core.worker.js`, "text/javascript", "ffmpeg-core.worker.js");
+                    }
+                } else {
+                    // Local references
+                    const localCore = './ffmpeg-core.js';
+                    const localWasm = './ffmpeg-core.wasm';
+                    logToTerminal(`Fetching core files locally from workspace...`, "info");
+                    coreURL = await toBlobURLWithProgress(localCore, "text/javascript", "ffmpeg-core.js").catch(async () => {
+                        logToTerminal("Retrying with leading space in file path...", "warning");
+                        return await toBlobURLWithProgress('./ ffmpeg-core.js', "text/javascript", "ffmpeg-core.js");
+                    });
+                    wasmURL = await toBlobURLWithProgress(localWasm, "application/wasm", "ffmpeg-core.wasm");
+                }
+
+                // Load worker.js with progress to display status transparently
+                const classWorkerURL = await toBlobURLWithProgress('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/worker.js', 'text/javascript', 'worker.js');
+
+                const loadConfig = {
+                    coreURL,
+                    wasmURL,
+                    classWorkerURL
+                };
+
+                if (workerURL) {
+                    loadConfig.workerURL = workerURL;
+                }
+
+                await ffmpeg.load(loadConfig);
+
+                isFfLoaded = true;
+                btnLoad.disabled = true;
+                document.getElementById("btnLoadText").innerText = "FFmpeg Core Loaded";
+                statusDot.className = "status-dot ready";
+                statusText.innerText = "FFmpeg Loaded & Active";
+                logToTerminal("FFmpeg.wasm engine loaded successfully inside client VM!", "success");
+                document.getElementById("btnRun").disabled = !inputBlob;
+
+                if (!inputBlob) {
+                    logToTerminal("Please select/upload a video file to enable conversion action.", "info");
+                }
+
+            } catch (err) {
+                console.error(err);
+                btnLoad.disabled = false;
+                document.getElementById("btnLoadText").innerText = "Load FFmpeg Engine";
+                statusDot.className = "status-dot";
+                statusText.innerText = "Load Failed";
+                logToTerminal(`Load Error: ${err.message}. Ensure configuration & headers support this.`, "error");
+            }
+        };
+
+        // File Drag and drop handlers
+        const dropZone = document.getElementById("dropZone");
+        const fileInput = document.getElementById("fileInput");
+        const fileInfo = document.getElementById("fileInfo");
+        const fileName = document.getElementById("fileName");
+        const fileSize = document.getElementById("fileSize");
+        const clearFileBtn = document.getElementById("clearFileBtn");
+
+        const videoOriginal = document.getElementById("videoOriginal");
+        const emptyOriginal = document.getElementById("emptyOriginal");
+
+        function selectFile(file) {
+            if (!file) return;
+            inputFileName = file.name;
+
+            // Calculate file size
+            const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+            fileSize.innerText = `${sizeMB} MB`;
+            fileName.innerText = inputFileName;
+
+            inputBlob = file;
+
+            // Update previews
+            const videoURL = URL.createObjectURL(file);
+            videoOriginal.src = videoURL;
+            videoOriginal.style.display = "block";
+            emptyOriginal.style.display = "none";
+
+            // Show details
+            fileInfo.style.display = "flex";
+            dropZone.style.display = "none";
+
+            logToTerminal(`Selected video: ${inputFileName} (${sizeMB} MB)`, "info");
+
+            // Auto update CLI parameter name
+            setPreset(selectedPreset);
+
+            if (isFfLoaded) {
+                document.getElementById("btnRun").disabled = false;
+            }
+        }
+
+        dropZone.ondragover = (e) => {
+            e.preventDefault();
+            dropZone.classList.add("dragover");
+        };
+
+        dropZone.ondragleave = () => {
+            dropZone.classList.remove("dragover");
+        };
+
+        dropZone.ondrop = (e) => {
+            e.preventDefault();
+            dropZone.classList.remove("dragover");
+            if (e.dataTransfer.files.length > 0) {
+                selectFile(e.dataTransfer.files[0]);
+            }
+        };
+
+        fileInput.onchange = (e) => {
+            if (e.target.files.length > 0) {
+                selectFile(e.target.files[0]);
+            }
+        };
+
+        clearFileBtn.onclick = (e) => {
+            e.stopPropagation();
+            inputBlob = null;
+            inputFileName = "input.webm";
+            fileInfo.style.display = "none";
+            dropZone.style.display = "flex";
+
+            videoOriginal.src = "";
+            videoOriginal.style.display = "none";
+            emptyOriginal.style.display = "flex";
+
+            document.getElementById("btnRun").disabled = true;
+            logToTerminal("Cleaned selected file.", "info");
+        };
+
+        // Transcode engine execution
+        const btnRun = document.getElementById("btnRun");
+        const progressWrapper = document.getElementById("progressWrapper");
+        const videoProcessed = document.getElementById("videoProcessed");
+        const emptyProcessed = document.getElementById("emptyProcessed");
+        const btnDownload = document.getElementById("btnDownload");
+        const downloadArea = document.getElementById("downloadArea");
+
+        btnRun.onclick = async () => {
+            if (!isFfLoaded || !inputBlob) return;
+
+            btnRun.disabled = true;
+            progressWrapper.style.display = "block";
+            document.getElementById("progressFill").style.width = "0%";
+            document.getElementById("progressPercent").innerText = "0%";
+            document.getElementById("progressTime").innerText = "Allocating virtual files...";
+
+            // Clear previous outputs
+            videoProcessed.style.display = "none";
+            videoProcessed.src = "";
+            emptyProcessed.style.display = "none";
+            emptyProcessed.innerHTML = '<i data-lucide="loader-2" class="animate-spin" width="24" height="24"></i> Rendering output...';
+            emptyProcessed.style.display = "flex";
+            lucide.createIcons();
+
+            // Read command line
+            const fullCmd = document.getElementById("cmdInput").value.trim();
+            const parts = fullCmd.split(/\s+/);
+
+            // Basic check
+            if (parts[0] !== 'ffmpeg') {
+                logToTerminal("Command must start with 'ffmpeg'", "error");
+                btnRun.disabled = false;
+                return;
+            }
+
+            // Find output filename from command (the last element)
+            const outputName = parts[parts.length - 1];
+            const audioOnly = outputName.endsWith('.mp3');
+
+            logToTerminal("Writing input file to virtual filesystem...", "info");
+
+            try {
+                transcodeStartTime = Date.now();
+                await ffmpeg.writeFile(inputFileName, await fetchFile(inputBlob));
+
+                logToTerminal(`Initiating command: ${fullCmd.replace('ffmpeg ', '')}`, "info");
+
+                // Execute ffmpeg with parameters (exclude the leading "ffmpeg")
+                const args = parts.slice(1);
+                await ffmpeg.exec(args);
+
+                const duration = ((Date.now() - transcodeStartTime) / 1000).toFixed(2);
+                logToTerminal(`FFmpeg command completed in ${duration}s!`, "success");
+
+                // Read output from Virtual Filesystem
+                logToTerminal(`Reading rendered output: ${outputName} from WASM cache...`, "info");
+                const outData = await ffmpeg.readFile(outputName);
+                const outBlob = new Blob([outData.buffer], { type: audioOnly ? 'audio/mp3' : outputName.endsWith('.gif') ? 'image/gif' : 'video/mp4' });
+                const outURL = URL.createObjectURL(outBlob);
+
+                // Calculate statistics
+                const sizeOriginalMB = (inputBlob.size / (1024 * 1024)).toFixed(2);
+                const sizeProcessedMB = (outBlob.size / (1024 * 1024)).toFixed(2);
+                const compressionRate = ((1 - (outBlob.size / inputBlob.size)) * 100).toFixed(1);
+
+                document.getElementById("benchTime").innerText = `${duration}s`;
+                document.getElementById("benchSize").innerText = `${sizeOriginalMB} / ${sizeProcessedMB} MB`;
+                document.getElementById("benchRate").innerText = `${compressionRate}%`;
+
+                // Render processed player
+                if (audioOnly) {
+                    emptyProcessed.innerHTML = `
+            <i data-lucide="music" width="32" height="32" style="color: var(--accent-secondary);"></i>
+            <span style="font-weight:600;">MP3 Audio Extracted</span>
+            <audio src="${outURL}" controls style="margin-top: 8px; width: 90%;"></audio>
+          `;
+                    lucide.createIcons();
+                } else if (outputName.endsWith('.gif')) {
+                    emptyProcessed.innerHTML = `
+            <img src="${outURL}" style="max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px;" />
+          `;
+                } else {
+                    videoProcessed.src = outURL;
+                    videoProcessed.style.display = "block";
+                    emptyProcessed.style.display = "none";
+                }
+
+                // Setup Download click
+                btnDownload.disabled = false;
+                downloadArea.style.display = "block";
+                btnDownload.onclick = () => {
+                    const a = document.createElement("a");
+                    a.href = outURL;
+                    a.download = outputName;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    logToTerminal(`Downloaded: ${outputName} to local machine`, "success");
+                };
+
+                // Complete progress
+                document.getElementById("progressFill").style.width = "100%";
+                document.getElementById("progressPercent").innerText = "100%";
+                document.getElementById("progressTime").innerText = "Done processing.";
+
+            } catch (err) {
+                console.error(err);
+                logToTerminal(`Execution Error: ${err.message}`, "error");
+                emptyProcessed.innerHTML = `<span style="color:var(--color-error)">Processing failed</span>`;
+            } finally {
+                btnRun.disabled = false;
+            }
+        };
+    </script>
+</body>
+
+</html>

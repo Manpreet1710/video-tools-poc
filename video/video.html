@@ -1,0 +1,73 @@
+---
+permalink: /video
+---
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FFmpeg Test (UMD)</title>
+</head>
+
+<body>
+
+    <button id="loadBtn">Load ffmpeg-core (~31 MB)</button>
+    <div id="loadedSection" style="display:none;">
+        <video id="videoOutput" controls></video><br>
+        <button id="transcodeBtn">Transcode webm to mp4</button>
+        <p id="messageEl"></p>
+    </div>
+
+    <!-- UMD builds: seedha script tag, globals FFmpegWASM aur FFmpegUtil bante hain -->
+    <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
+    <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+
+    <script>
+        const { FFmpeg } = FFmpegWASM;
+        const { toBlobURL, fetchFile } = FFmpegUtil;
+
+        const loadBtn = document.getElementById('loadBtn');
+        const loadedSection = document.getElementById('loadedSection');
+        const transcodeBtn = document.getElementById('transcodeBtn');
+        const messageEl = document.getElementById('messageEl');
+        const videoOutput = document.getElementById('videoOutput');
+
+        const ffmpeg = new FFmpeg();
+
+        loadBtn.addEventListener('click', load);
+        transcodeBtn.addEventListener('click', transcode);
+
+        async function load() {
+            loadBtn.disabled = true;
+            loadBtn.textContent = 'Loading...';
+
+            const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/esm';   // <-- esm
+            const baseURLFFMPEG = 'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd'; // library UMD hi
+
+            ffmpeg.on('log', ({ message }) => {
+                messageEl.innerHTML = message;
+                console.log(message);
+            });
+
+            await ffmpeg.load({
+                coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
+                wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
+                classWorkerURL: await toBlobURL(`${baseURLFFMPEG}/814.ffmpeg.js`, 'text/javascript'),
+            });
+
+            loadBtn.style.display = 'none';
+            loadedSection.style.display = 'block';
+        }
+        async function transcode() {
+            await ffmpeg.writeFile('input.webm', await fetchFile('https://raw.githubusercontent.com/ffmpegwasm/testdata/master/Big_Buck_Bunny_180_10s.webm'));
+            await ffmpeg.exec(['-i', 'input.webm', 'output.mp4']);
+            const data = await ffmpeg.readFile('output.mp4');
+            videoOutput.src = URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }));
+        }
+    </script>
+
+</body>
+
+</html>

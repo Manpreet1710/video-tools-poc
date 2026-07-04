@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FFmpeg Load Test</title>
+    <style>
+        body {
+            font-family: monospace;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        #log {
+            background: white;
+            padding: 15px;
+            border-radius: 5px;
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+        }
+
+        .success {
+            color: green;
+        }
+
+        .error {
+            color: red;
+        }
+
+        .info {
+            color: blue;
+        }
+    </style>
+</head>
+
+<body>
+
+    <button id="loadBtn">Load FFmpeg</button>
+    <pre id="log"></pre>
+
+    <script type="module">
+        import { FFmpeg } from "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js";
+        import { toBlobURL } from "https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js";
+
+        const log = (msg, type = "info") => {
+            console.log(msg);
+            const logEl = document.getElementById("log");
+            const span = document.createElement("span");
+            span.className = type;
+            span.textContent = msg + "\n";
+            logEl.appendChild(span);
+            logEl.scrollTop = logEl.scrollHeight;
+        };
+
+        const ffmpeg = new FFmpeg();
+
+        document.getElementById("loadBtn").onclick = async () => {
+            const btn = document.getElementById("loadBtn");
+            btn.disabled = true;
+
+            const baseURL = "/ffmpeg";
+
+            try {
+                log("📥 Loading FFmpeg...", "info");
+
+                // ✅ CORS-safe: toBlobURL converts to blob URLs (no CORS needed for blob://)
+                const coreURL = await toBlobURL(
+                    `${baseURL}/ffmpeg-core.js`,
+                    "text/javascript"
+                );
+                log("✓ ffmpeg-core.js loaded", "success");
+
+                const wasmURL = await toBlobURL(
+                    `${baseURL}/ffmpeg-core.wasm`,
+                    "application/wasm"
+                );
+                log("✓ ffmpeg-core.wasm loaded", "success");
+
+                // Load worker.js as blob URL to avoid CORS
+                const workerURL = await toBlobURL(
+                    `/ffmpeg/worker.js`,
+                    "text/javascript"
+                );
+                log("✓ worker.js loaded", "success");
+
+                // Load FFmpeg with blob URLs (no CORS issues)
+                await ffmpeg.load({
+                    coreURL: "/ffmpeg/ffmpeg-core.js",
+                    wasmURL: "/ffmpeg/ffmpeg-core.wasm"
+                });
+                log("✅ FFmpeg Loaded Successfully!", "success");
+                log("📊 FFmpeg ready for transcoding", "success");
+
+            } catch (e) {
+                console.error("❌ Error:", e);
+
+                if (e.message.includes("CORS")) {
+                    log("❌ CORS Error: Check CDN accessibility", "error");
+                } else if (e.message.includes("Failed to fetch")) {
+                    log("❌ Network Error: Check your internet connection", "error");
+                } else {
+                    log("❌ " + e.message, "error");
+                }
+            } finally {
+                btn.disabled = false;
+            }
+        };
+    </script>
+
+</body>
+
+</html>
